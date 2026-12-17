@@ -109,7 +109,7 @@ public class CliDownloadInstaller extends ToolInstaller {
         }
     }
 
-    @Symbol("crunchCliDownload")
+    @Symbol("xliiCrunchCliDownload")
     @Extension
     public static final class DescriptorImpl extends ToolInstallerDescriptor<CliDownloadInstaller> {
 

@@ -64,7 +64,7 @@ public class CliInstallation extends ToolInstallation
         return null;
     }
 
-    @Symbol("crunchCli")
+    @Symbol("xliiCrunchCli")
     @Extension
     public static final class DescriptorImpl extends ToolDescriptor<CliInstallation> {
 
