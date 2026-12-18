@@ -17,10 +17,12 @@ import com.xliic.cicd.common.TaskException;
 import com.xliic.common.WorkspaceException;
 import hudson.AbortException;
 import hudson.FilePath;
+import hudson.ProxyConfiguration;
 import hudson.model.TaskListener;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.Map;
 import jenkins.security.MasterToSlaveCallable;
 
@@ -38,6 +40,7 @@ public class RemoteScanTask extends MasterToSlaveCallable<Void, AbortException> 
     private boolean ignoreNetworkErrors;
     private boolean ignoreFailures;
     private Map<String, String> env;
+    private ProxyConfiguration proxyConfiguration;
     private String actualRepositoryName;
     private String actualBranchName;
     private String actualTagName;
@@ -58,6 +61,7 @@ public class RemoteScanTask extends MasterToSlaveCallable<Void, AbortException> 
             boolean ignoreNetworkErrors,
             boolean ignoreFailures,
             Map<String, String> env,
+            ProxyConfiguration proxyConfiguration,
             String actualRepositoryName,
             String actualBranchName,
             String actualTagName,
@@ -76,6 +80,7 @@ public class RemoteScanTask extends MasterToSlaveCallable<Void, AbortException> 
         this.ignoreNetworkErrors = ignoreNetworkErrors;
         this.ignoreFailures = ignoreFailures;
         this.env = env;
+        this.proxyConfiguration = proxyConfiguration;
         this.actualRepositoryName = actualRepositoryName;
         this.actualBranchName = actualBranchName;
         this.actualTagName = actualTagName;
@@ -111,7 +116,10 @@ public class RemoteScanTask extends MasterToSlaveCallable<Void, AbortException> 
             Scanner scanner = new Scanner(finder, logger, apiKey, platformUrl, "Jenkins-CICD/2.0", "jenkins");
             scanner.setCli(cli);
             scanner.setTmpDir(cliConfig.temp);
-            scanner.setEnv(env);
+            scanner.setEnv(cliEnv(logger));
+            if (proxyConfiguration != null) {
+                scanner.setProxy(proxyConfiguration.name, proxyConfiguration.port);
+            }
             scanner.setEnableGraphql(enableGraphql);
             scanner.setDisableLogRedaction(disableLogRedaction);
             if (defaultCollectionName != null && !defaultCollectionName.equals("")) {
@@ -151,6 +159,37 @@ public class RemoteScanTask extends MasterToSlaveCallable<Void, AbortException> 
         }
 
         return null;
+    }
+
+    // pass the Jenkins proxy to 42c-ast, unless the build or the agent already
+    // has proxy environment variables, which then take precedence
+    private Map<String, String> cliEnv(LoggerImpl logger) {
+        Map<String, String> result = new HashMap<>();
+        if (env != null) {
+            result.putAll(env);
+        }
+        if (proxyConfiguration == null) {
+            return result;
+        }
+        String proxyUrl = String.format("http://%s:%d", proxyConfiguration.name, proxyConfiguration.port);
+        for (String name : new String[] { "HTTP_PROXY", "HTTPS_PROXY" }) {
+            if (hasEnv(result, name) || hasEnv(System.getenv(), name)) {
+                logger.debug(String.format("%s is already set, not overriding it with Jenkins proxy", name));
+            } else {
+                result.put(name, proxyUrl);
+            }
+        }
+        return result;
+    }
+
+    private static boolean hasEnv(Map<String, String> env, String name) {
+        for (Map.Entry<String, String> entry : env.entrySet()) {
+            String value = entry.getValue();
+            if (entry.getKey().equalsIgnoreCase(name) && value != null && !value.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private InstalledCli findCli(LoggerImpl logger, Path tmpDir) throws AbortException {

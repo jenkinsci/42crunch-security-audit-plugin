@@ -10,6 +10,7 @@ import com.xliic.cicd.audit.scan.CliInstaller;
 import com.xliic.cicd.audit.scan.InstalledCli;
 import hudson.Extension;
 import hudson.FilePath;
+import hudson.ProxyConfiguration;
 import hudson.Util;
 import hudson.model.Node;
 import hudson.model.TaskListener;
@@ -26,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import jenkins.MasterToSlaveFileCallable;
+import jenkins.model.Jenkins;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -72,7 +74,9 @@ public class CliDownloadInstaller extends ToolInstaller {
             throw new IOException("Timed out waiting for 42Crunch CLI installation in " + dir);
         }
         try {
-            dir.act(new Downloader(getRepository(), log));
+            ProxyConfiguration proxy = Jenkins.get().proxy;
+            dir.act(new Downloader(getRepository(), log,
+                    proxy != null ? proxy.name : null, proxy != null ? proxy.port : 0));
         } finally {
             lock.unlock();
         }
@@ -84,17 +88,21 @@ public class CliDownloadInstaller extends ToolInstaller {
 
         private final String repository;
         private final TaskListener listener;
+        private final String proxyHost;
+        private final int proxyPort;
 
-        Downloader(String repository, TaskListener listener) {
+        Downloader(String repository, TaskListener listener, String proxyHost, int proxyPort) {
             this.repository = repository;
             this.listener = listener;
+            this.proxyHost = proxyHost;
+            this.proxyPort = proxyPort;
         }
 
         @Override
         public Void invoke(File dir, VirtualChannel channel) throws IOException, InterruptedException {
             LoggerImpl logger = new LoggerImpl(listener.getLogger(), "INFO");
             CliConfig config = new CliConfig(dir.toPath(), dir.toPath().resolve(".tmp"));
-            CliInstaller installer = new CliInstaller(logger);
+            CliInstaller installer = new CliInstaller(logger, proxyHost, proxyPort);
             try {
                 installer.ensureCliInstalled(repository, config);
             } catch (IOException e) {

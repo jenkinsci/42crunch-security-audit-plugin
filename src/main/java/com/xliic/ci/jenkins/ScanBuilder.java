@@ -15,6 +15,7 @@ import hudson.AbortException;
 import hudson.EnvVars;
 import hudson.Extension;
 import hudson.FilePath;
+import hudson.ProxyConfiguration;
 import hudson.Launcher;
 import hudson.Util;
 import hudson.model.AbstractBuild;
@@ -281,6 +282,8 @@ public class ScanBuilder extends Builder implements SimpleBuildStep {
 
         String cliHome = resolveCliHome(workspace, env, listener);
 
+        ProxyConfiguration proxyConfiguration = Jenkins.get().proxy;
+
         VirtualChannel channel = launcher.getChannel();
         if (channel != null) {
             channel.call(new RemoteScanTask(
@@ -297,6 +300,7 @@ public class ScanBuilder extends Builder implements SimpleBuildStep {
                     getIgnoreNetworkErrors(),
                     getIgnoreFailures(),
                     env,
+                    proxyConfiguration,
                     actualRepositoryName,
                     actualBranchName,
                     actualTagName,
